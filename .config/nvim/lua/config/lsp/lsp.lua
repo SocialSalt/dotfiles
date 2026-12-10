@@ -40,16 +40,11 @@ vim.lsp.config("vtsls", {
 })
 
 vim.lsp.config("gopls", {
-  cmd = { "gopls", "-remote=auto" },
+  cmd = { "gopls" },
   settings = {
     gopls = {
-      directoryFilters = {
-        "-.git",
-        "-.vscode",
-        "-.idea",
-        "-node_modules",
-        "-vendor",
-      },
+      semanticTokens = true,
+      directoryFilters = { "-.git", "-.vscode", "-.idea", "-node_modules", "-vendor" },
       analyses = {
         unusedparams = true,
         fieldalignment = false,
@@ -254,16 +249,6 @@ vim.api.nvim_create_autocmd("LspAttach", {
           vim.api.nvim_clear_autocmds({ group = "socialsalt-lsp-highlight", buffer = event2.buf })
         end,
       })
-    end
-
-    if client and client:supports_method(vim.lsp.protocol.Methods.textDocument_completion, event.buf) then
-      if client.server_capabilities.completionProvider and client.server_capabilities.completionProvider.triggerCharacters then
-        local triggers = vim.tbl_filter(function(char)
-          return char ~= " "
-        end, client.server_capabilities.completionProvider.triggerCharacters)
-        client.server_capabilities.completionProvider.triggerCharacters = triggers
-      end
-      vim.lsp.completion.enable(true, client.id, event.buf, { autotrigger = true })
     end
 
     -- The following autocommand is used to enable inlay hints in your

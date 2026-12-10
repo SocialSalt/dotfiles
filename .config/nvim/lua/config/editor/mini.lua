@@ -33,10 +33,10 @@ require("mini.surround").setup()
 require("mini.icons").setup()
 -- require("mini.snippets").setup()
 
+vim.pack.add({ { src = "https://github.com/nvim-mini/mini.completion", version = "main" } })
+vim.lsp.config("*", { capabilities = require("mini.completion").get_lsp_capabilities() })
 on_event("InsertEnter", function()
-  vim.pack.add({ { src = "https://github.com/nvim-mini/mini.completion", version = "main" } })
   require("mini.completion").setup({})
-  vim.lsp.config("*", { capabilities = require("mini.completion").get_lsp_capabilities() })
 end)
 
 require("mini.trailspace").setup()
