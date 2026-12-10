@@ -18,6 +18,8 @@ later(function()
       python = { "ruff_organize_imports", "ruff_format" },
       javascript = { "oxfmt" },
       javascriptreact = { "oxfmt" },
+      terraform = { lsp_format = "prefer" },
+      ["terraform-vars"] = { lsp_format = "prefer" },
     },
 
     format_on_save = function(bufnr)

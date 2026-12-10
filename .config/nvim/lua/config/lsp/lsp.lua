@@ -12,7 +12,6 @@ local lsps = vim
   :flatten()
   :totable()
 -- stylua: ignore end
-vim.lsp.enable(lsps)
 
 vim.lsp.config("vtsls", {
   settings = {
@@ -88,14 +87,81 @@ vim.lsp.config("lua_ls", {
   },
 })
 
-vim.lsp.config("nil", {
+vim.lsp.config("nil_ls", {
   settings = {
-    formatting = {
-      command = { "nixfmt" },
+    ["nil"] = {
+      formatting = {
+        command = { "nixfmt" },
+      },
     },
   },
 })
-vim.lsp.enable("nil")
+
+local function find_cmake_compile_commands_dir(root_dir)
+  if not root_dir or root_dir == "" then
+    return nil
+  end
+  -- Let clangd's native discovery handle .clangd, project root, and build/
+  if
+    vim.uv.fs_stat(root_dir .. "/.clangd")
+    or vim.uv.fs_stat(root_dir .. "/compile_commands.json")
+    or vim.uv.fs_stat(root_dir .. "/build/compile_commands.json")
+  then
+    return nil
+  end
+
+  local candidates = {
+    "build/debug",
+    "build/Debug",
+    "build/release",
+    "build/Release",
+    "cmake-build-debug",
+    "cmake-build-release",
+    "out/build",
+    "out/build/debug",
+    "out/build/release",
+  }
+  for _, rel in ipairs(candidates) do
+    local dir = root_dir .. "/" .. rel
+    if vim.uv.fs_stat(dir .. "/compile_commands.json") then
+      return dir
+    end
+  end
+  return nil
+end
+
+vim.lsp.config("clangd", {
+  cmd = {
+    "clangd",
+    "--background-index",
+    "--clang-tidy",
+    "--header-insertion=iwyu",
+    "--completion-style=detailed",
+    "--function-arg-placeholders",
+    "--fallback-style=llvm",
+  },
+  root_markers = {
+    { "compile_commands.json", ".clangd", "CMakePresets.json" },
+    { ".clang-tidy", ".clang-format", "compile_flags.txt" },
+    ".git",
+  },
+  init_options = {
+    usePlaceholders = true,
+    completeUnimported = true,
+    clangdFileStatus = true,
+  },
+  before_init = function(params, config)
+    local compile_db_dir = find_cmake_compile_commands_dir(config.root_dir)
+    if compile_db_dir then
+      params.initializationOptions = vim.tbl_extend("force", params.initializationOptions or {}, {
+        compilationDatabasePath = compile_db_dir,
+      })
+    end
+  end,
+})
+
+vim.lsp.enable(lsps)
+vim.lsp.enable("nil_ls")
 
 -- local capabilities = require("blink.cmp").get_lsp_capabilities()
 -- for _, server in pairs(lsps) do
@@ -104,23 +170,68 @@ vim.lsp.enable("nil")
 
 local telescope_builtin = require("telescope.builtin")
 
+local function switch_source_header(client, bufnr)
+  local params = vim.lsp.util.make_text_document_params(bufnr)
+  client:request("textDocument/switchSourceHeader", params, function(err, result)
+    if err then
+      vim.notify("clangd switchSourceHeader failed: " .. tostring(err), vim.log.levels.ERROR)
+      return
+    end
+    if not result or result == "" then
+      vim.notify("Corresponding source/header file cannot be determined", vim.log.levels.INFO)
+      return
+    end
+    vim.cmd.edit(vim.uri_to_fname(result))
+  end, bufnr)
+end
+
+local function clangd_goto_implementation(client, bufnr)
+  local params = vim.lsp.util.make_position_params(0, client.offset_encoding)
+  client:request("textDocument/implementation", params, function(err, result)
+    if not vim.api.nvim_buf_is_valid(bufnr) or vim.api.nvim_get_current_buf() ~= bufnr then
+      return
+    end
+    if err then
+      vim.notify("clangd implementation request failed: " .. tostring(err), vim.log.levels.ERROR)
+      return
+    end
+    local has_impl = type(result) == "table" and (result.uri ~= nil or result.targetUri ~= nil or #result > 0)
+    if has_impl then
+      telescope_builtin.lsp_implementations()
+    else
+      telescope_builtin.lsp_definitions()
+    end
+  end, bufnr)
+end
+
 vim.api.nvim_create_autocmd("LspAttach", {
   group = vim.api.nvim_create_augroup("socialsalt-lsp-attach", { clear = true }),
   callback = function(event)
     local set_keymap = function(mode, keys, func, desc)
       vim.keymap.set(mode, keys, func, { buffer = event.buf, desc = "LSP: " .. desc })
     end
+    local client = vim.lsp.get_client_by_id(event.data.client_id)
+    local clangd = (client and client.name == "clangd" and client) or vim.lsp.get_clients({ bufnr = event.buf, name = "clangd" })[1]
+
     set_keymap("n", "gd", telescope_builtin.lsp_definitions, "[G]o to [D]efinition")
     set_keymap("n", "gr", telescope_builtin.lsp_references, "[G]o to [R]eferences")
-    set_keymap("n", "gi", telescope_builtin.lsp_implementations, "[G]o to [I]mplementation")
-    set_keymap("n", "<leader>D", telescope_builtin.lsp_type_definitions, "Goto Definition")
+    if clangd then
+      set_keymap("n", "gi", function()
+        clangd_goto_implementation(clangd, event.buf)
+      end, "[G]o to [I]mplementation (fallback to definition)")
+      set_keymap("n", "gh", function()
+        switch_source_header(clangd, event.buf)
+      end, "Switch [H]eader/Source")
+    else
+      set_keymap("n", "gi", telescope_builtin.lsp_implementations, "[G]o to [I]mplementation")
+    end
+    set_keymap("n", "<leader>D", telescope_builtin.lsp_type_definitions, "Type [D]efinition")
 
     -- The following two autocommands are used to highlight references of the
     -- word under your cursor when your cursor rests there for a little while.
     --    See `:help CursorHold` for information about when this is executed
     --
     -- When you move your cursor, the highlights will be cleared (the second autocommand).
-    local client = vim.lsp.get_client_by_id(event.data.client_id)
     if client and client.server_capabilities.documentHighlightProvider then
       local highlight_augroup = vim.api.nvim_create_augroup("socialsalt-lsp-highlight", { clear = false })
 
@@ -169,10 +280,14 @@ vim.api.nvim_create_autocmd("LspAttach", {
     set_keymap("n", "<leader>rn", vim.lsp.buf.rename, "[C]ode [R]ename")
     set_keymap("n", "<leader>k", vim.lsp.buf.hover, "Hover Documentation")
     set_keymap("n", "K", vim.lsp.buf.hover, "Hover (alt)")
-    set_keymap("n", "gD", vim.lsp.buf.declaration, "Goto Definition")
+    set_keymap("n", "gD", vim.lsp.buf.declaration, "[G]o to [D]eclaration")
 
     if client.name == "terraformls" then
       client.server_capabilities.semanticTokensProvider = false
+    end
+
+    if client.name == "markdown_oxide" then
+      vim.lsp.semantic_tokens.enable(false, { client_id = client.id })
     end
 
     if client.name == "ruff" then
