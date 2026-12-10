@@ -4,13 +4,9 @@ vim.pack.add({
   { src = "https://github.com/nvim-mini/mini.icons", version = "main" },
   { src = "https://github.com/nvim-mini/mini.snippets", version = "main" },
   { src = "https://github.com/nvim-mini/mini.misc" },
+  { src = "https://github.com/nvim-mini/mini.completion", version = "main" },
   -- { src = "https://github.com/nvim-mini/mini.statusline", version = "main" },
 })
-vim.schedule(function()
-  vim.pack.add({
-    { src = "https://github.com/nvim-mini/mini.completion", version = "main", load = false },
-  })
-end)
 
 local misc = require("mini.misc")
 local on_event = function(ev, f)
@@ -33,7 +29,6 @@ require("mini.surround").setup()
 require("mini.icons").setup()
 -- require("mini.snippets").setup()
 
-vim.pack.add({ { src = "https://github.com/nvim-mini/mini.completion", version = "main" } })
 vim.lsp.config("*", { capabilities = require("mini.completion").get_lsp_capabilities() })
 on_event("InsertEnter", function()
   require("mini.completion").setup({})
