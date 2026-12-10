@@ -1,0 +1,10 @@
+{
+    "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+    "name": "lean-coding",
+    "displayName": "Lean Coding",
+    "version": "1.0.0",
+    "description": "pulgin to simplify agent code and test writing",
+    "suggestedPrompts": [
+        "Review the changes in my most recent commit and create tests"
+    ]
+}

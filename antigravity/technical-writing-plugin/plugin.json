@@ -1,0 +1,10 @@
+{
+    "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+    "name": "technical-writing",
+    "displayName": "Technical Writing",
+    "version": "1.0.0",
+    "description": "pulgin to improve agent technical writing and clarity when planning and reviewing code",
+    "suggestedPrompts": [
+        "Please review the code changes that I've made on this branch"
+    ]
+}
